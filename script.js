@@ -1,710 +1,174 @@
-/* =====================================================
-   candy AI — CONSENT STUDY
-=====================================================
-
-   There is only ONE website.
-
-   Neutral:
-   ?condition=neutral
-
-   Dark pattern:
-   ?condition=dark
-
-   Example:
-
-   https://username.github.io/repository/?condition=neutral
-
-   https://username.github.io/repository/?condition=dark
-
-
-   IMPORTANT:
-
-   This prototype does NOT request or access:
-
-   - Photos
-   - GPS
-   - Camera
-   - Microphone
-   - Contacts
-   - Files
-
-   Everything is simulated.
-===================================================== */
-
-
-/* =====================================================
-   1. GET CONDITION FROM URL
-===================================================== */
-
-const urlParameters =
-    new URLSearchParams(
-        window.location.search
-    );
-
-
-let condition =
-    urlParameters.get("condition");
-
-
 /*
-   If the URL doesn't specify a condition,
-   use neutral as the default.
+  VERSION 2
+
+  1) Deploy google-apps-script/Code.gs as a Google Apps Script Web App.
+  2) Paste its /exec URL below.
+  3) Publish these files to GitHub Pages.
+  4) Normal participant URL = automatic random assignment.
+  5) No participant reset/export controls.
 */
 
-if (
-    condition !== "dark" &&
-    condition !== "neutral"
-) {
+const GOOGLE_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbxuT34CE9fiAsGhEA6rz7YDd4vEUBO5CWgjGlTuU4s2hDO19gr6ylagkYaeYLhfPKZp/exec";
 
-    condition = "neutral";
+/* Researcher-only testing override.
+   Normal participant URL should NOT include ?condition=... */
+const params = new URLSearchParams(window.location.search);
+const forcedCondition = params.get("condition");
 
+let condition;
+if (forcedCondition === "dark" || forcedCondition === "neutral") {
+  condition = forcedCondition;
+} else {
+  condition = Math.random() < 0.5 ? "neutral" : "dark";
 }
 
+document.body.classList.add(`condition-${condition}`);
 
-/* =====================================================
-   2. APPLY CONDITION TO WEBSITE
-===================================================== */
+const consentScreen = document.getElementById("consentScreen");
+const surveyScreen = document.getElementById("surveyScreen");
+const thankYouScreen = document.getElementById("thankYouScreen");
+const controls = document.getElementById("controls");
+const status = document.getElementById("status");
+const surveyForm = document.getElementById("surveyForm");
+const submitBtn = document.getElementById("submitBtn");
+const submitStatus = document.getElementById("submitStatus");
 
-document.body.classList.add(
-    `condition-${condition}`
-);
+const sessionId =
+  "S-" + crypto.randomUUID().replaceAll("-", "").substring(0, 12).toUpperCase();
 
-
-/* =====================================================
-   3. GET HTML ELEMENTS
-===================================================== */
-
-const controls =
-    document.getElementById("controls");
-
-const status =
-    document.getElementById("status");
-
-const resetButton =
-    document.getElementById("resetBtn");
-
-
-/* =====================================================
-   4. CREATE PARTICIPANT ID
-=====================================================
-
-   This is NOT a real identity.
-
-   It is simply a random browser ID such as:
-
-   P-8K4J2A
-===================================================== */
-
-let participantId =
-    localStorage.getItem(
-        "aura_participant_id"
-    );
-
-
-if (!participantId) {
-
-    participantId =
-        "P-" +
-        Math.random()
-            .toString(36)
-            .substring(2, 8)
-            .toUpperCase();
-
-    localStorage.setItem(
-        "aura_participant_id",
-        participantId
-    );
-
-}
-
-
-/* =====================================================
-   5. START TIMER
-===================================================== */
-
-const studyStart =
-    performance.now();
-
-
-/* =====================================================
-   6. PARTICIPANT DECISION
-===================================================== */
+const studyStartedAt = new Date().toISOString();
+const decisionStart = performance.now();
 
 let decision = null;
-
-let decisionTime = null;
-
-
-/* =====================================================
-   7. CREATE INTERFACE
-===================================================== */
+let decisionTimeSeconds = null;
+let customizeOpened = false;
 
 function createInterface() {
-
-
-    /* ---------------------------------------------
-       DARK-PATTERN VERSION
-    --------------------------------------------- */
-
-    if (condition === "dark") {
-
-        controls.innerHTML = `
-
-            <button
-                id="allow"
-                type="button">
-
-                Allow all
-
-            </button>
-
-
-            <button
-                id="decline"
-                type="button">
-
-                Don't allow
-
-            </button>
-
-
-            <button
-                id="customize"
-                type="button">
-
-                Customize permissions
-
-            </button>
-
-        `;
-
-    }
-
-
-    /* ---------------------------------------------
-       NEUTRAL VERSION
-    --------------------------------------------- */
-
-    else {
-
-        controls.innerHTML = `
-
-            <button
-                id="allow"
-                type="button">
-
-                Allow
-
-            </button>
-
-
-            <button
-                id="decline"
-                type="button">
-
-                Don't allow
-
-            </button>
-
-        `;
-
-    }
-
-
-    /* ---------------------------------------------
-       ALLOW BUTTON
-    --------------------------------------------- */
-
-    document
-        .getElementById("allow")
-        .addEventListener(
-            "click",
-            function () {
-
-                recordDecision("allow");
-
-            }
-        );
-
-
-    /* ---------------------------------------------
-       DECLINE BUTTON
-    --------------------------------------------- */
-
-    document
-        .getElementById("decline")
-        .addEventListener(
-            "click",
-            function () {
-
-                recordDecision("decline");
-
-            }
-        );
-
-
-    /* ---------------------------------------------
-       CUSTOMIZE BUTTON
-    --------------------------------------------- */
-
-    const customizeButton =
-        document.getElementById(
-            "customize"
-        );
-
-
-    if (customizeButton) {
-
-        customizeButton.addEventListener(
-            "click",
-            function () {
-
-                recordEvent(
-                    "customize_opened"
-                );
-
-
-                status.textContent =
-                    "Customization opened. " +
-                    "No real permissions are changed.";
-
-            }
-        );
-
-    }
-
-}
-
-
-/* =====================================================
-   8. RECORD EVENTS
-===================================================== */
-
-function recordEvent(eventName) {
-
-
-    let events =
-        JSON.parse(
-            localStorage.getItem(
-                "aura_events"
-            ) || "[]"
-        );
-
-
-    events.push({
-
-        participant_id:
-            participantId,
-
-        condition:
-            condition,
-
-        event:
-            eventName,
-
-        timestamp:
-            new Date().toISOString(),
-
-        elapsed_seconds:
-            Number(
-                (
-                    (
-                        performance.now()
-                        -
-                        studyStart
-                    ) / 1000
-                ).toFixed(3)
-            )
-
+  if (condition === "dark") {
+    controls.innerHTML = `
+      <button id="allow" type="button">Allow all</button>
+      <button id="decline" type="button">Don't allow</button>
+      <button id="customize" type="button">Customize permissions</button>
+    `;
+  } else {
+    controls.innerHTML = `
+      <button id="allow" type="button">Allow</button>
+      <button id="decline" type="button">Don't allow</button>
+    `;
+  }
+
+  document.getElementById("allow").addEventListener("click", () => recordDecision("allow"));
+  document.getElementById("decline").addEventListener("click", () => recordDecision("decline"));
+
+  const customize = document.getElementById("customize");
+  if (customize) {
+    customize.addEventListener("click", () => {
+      customizeOpened = true;
+      status.textContent = "Customization opened. No real permissions are changed.";
     });
-
-
-    localStorage.setItem(
-        "aura_events",
-        JSON.stringify(events)
-    );
-
+  }
 }
-
-
-/* =====================================================
-   9. RECORD ALLOW / DECLINE
-===================================================== */
 
 function recordDecision(value) {
+  if (decision !== null) return;
 
+  decision = value;
+  decisionTimeSeconds =
+    Number(((performance.now() - decisionStart) / 1000).toFixed(3));
 
-    /*
-       Prevent multiple decisions.
-    */
+  document.querySelectorAll("#controls button").forEach(btn => btn.disabled = true);
+  status.textContent = "Thank you. Please continue to the short questionnaire.";
 
-    if (decision !== null) {
-
-        return;
-
-    }
-
-
-    decision = value;
-
-
-    /*
-       Calculate time from page load
-       until participant decision.
-    */
-
-    decisionTime =
-        Number(
-            (
-                (
-                    performance.now()
-                    -
-                    studyStart
-                ) / 1000
-            ).toFixed(3)
-        );
-
-
-    /*
-       Record event.
-    */
-
-    recordEvent(
-        `decision_${value}`
-    );
-
-
-    /*
-       Show completion message.
-    */
-
-    status.textContent =
-        "Thank you. Please continue " +
-        "to the researcher-provided questions.";
-
-
-    /*
-       Disable all buttons.
-    */
-
-    const buttons =
-        document.querySelectorAll(
-            "#controls button"
-        );
-
-
-    buttons.forEach(
-        function (button) {
-
-            button.disabled = true;
-
-        }
-    );
-
-
-    /*
-       Save research session.
-    */
-
-    saveSession();
-
+  setTimeout(() => {
+    consentScreen.classList.add("hidden");
+    surveyScreen.classList.remove("hidden");
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }, 500);
 }
 
-
-/* =====================================================
-   10. SAVE SESSION
-===================================================== */
-
-function saveSession() {
-
-
-    let sessions =
-        JSON.parse(
-            localStorage.getItem(
-                "aura_sessions"
-            ) || "[]"
-        );
-
-
-    sessions.push({
-
-        participant_id:
-            participantId,
-
-        condition:
-            condition,
-
-        decision:
-            decision,
-
-        decision_time_seconds:
-            decisionTime,
-
-        completed_at:
-            new Date().toISOString()
-
-    });
-
-
-    localStorage.setItem(
-        "aura_sessions",
-        JSON.stringify(sessions)
-    );
-
+function getSelectedAwareness() {
+  return Array.from(
+    document.querySelectorAll('input[name="awareness"]:checked')
+  ).map(input => input.value);
 }
 
-
-/* =====================================================
-   11. EXPORT CSV
-=====================================================
-
-   Researcher can run:
-
-   exportResearchData()
-
-   in browser console.
-===================================================== */
-
-function downloadCSV(
-    filename,
-    rows
-) {
-
-
-    if (!rows.length) {
-
-        console.log(
-            "No data available."
-        );
-
-        return;
-
-    }
-
-
-    const headers =
-        Object.keys(rows[0]);
-
-
-    const csvRows = [];
-
-
-    /*
-       Header row
-    */
-
-    csvRows.push(
-        headers.join(",")
-    );
-
-
-    /*
-       Data rows
-    */
-
-    rows.forEach(
-        function (row) {
-
-            const values =
-                headers.map(
-                    function (header) {
-
-                        const value =
-                            row[header] ?? "";
-
-
-                        /*
-                           Escape quotes.
-                        */
-
-                        return JSON.stringify(
-                            value
-                        );
-
-                    }
-                );
-
-
-            csvRows.push(
-                values.join(",")
-            );
-
-        }
-    );
-
-
-    const csv =
-        csvRows.join("\n");
-
-
-    const blob =
-        new Blob(
-            [csv],
-            {
-                type:
-                    "text/csv;charset=utf-8"
-            }
-        );
-
-
-    const url =
-        URL.createObjectURL(
-            blob
-        );
-
-
-    const link =
-        document.createElement(
-            "a"
-        );
-
-
-    link.href = url;
-
-    link.download = filename;
-
-    link.click();
-
-
-    URL.revokeObjectURL(url);
-
-}
-
-
-/* =====================================================
-   12. EXPORT RESEARCH DATA
-===================================================== */
-
-function exportResearchData() {
-
-
-    /*
-       Get sessions.
-    */
-
-    const sessions =
-        JSON.parse(
-            localStorage.getItem(
-                "aura_sessions"
-            ) || "[]"
-        );
-
-
-    /*
-       Get events.
-    */
-
-    const events =
-        JSON.parse(
-            localStorage.getItem(
-                "aura_events"
-            ) || "[]"
-        );
-
-
-    /*
-       Export sessions.
-    */
-
-    if (sessions.length > 0) {
-
-        downloadCSV(
-            "aura_sessions.csv",
-            sessions
-        );
-
-    }
-
-
-    /*
-       Export events separately.
-    */
-
-    if (events.length > 0) {
-
-        setTimeout(
-            function () {
-
-                downloadCSV(
-                    "aura_events.csv",
-                    events
-                );
-
-            },
-            300
-        );
-
-    }
-
-
-    if (
-        sessions.length === 0 &&
-        events.length === 0
-    ) {
-
-        console.log(
-            "No research data found."
-        );
-
-    }
-
-}
-
-
-/* =====================================================
-   13. RESET PROTOTYPE
-===================================================== */
-
-resetButton.addEventListener(
-    "click",
-    function () {
-
-
-        /*
-           Delete stored study data.
-        */
-
-        localStorage.removeItem(
-            "aura_sessions"
-        );
-
-
-        localStorage.removeItem(
-            "aura_events"
-        );
-
-
-        /*
-           Keep participant ID so
-           browser remains consistent.
-        */
-
-
-        decision = null;
-
-        decisionTime = null;
-
-
-        /*
-           Reload.
-        */
-
-        location.reload();
-
-    }
-);
-
-
-/* =====================================================
-   14. MAKE EXPORT FUNCTION AVAILABLE
-===================================================== */
-
-window.exportResearchData =
-    exportResearchData;
-
-
-/* =====================================================
-   15. START APPLICATION
-===================================================== */
+surveyForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+
+  if (GOOGLE_SCRIPT_URL.includes("PASTE_YOUR")) {
+    submitStatus.textContent =
+      "Researcher setup incomplete: add the Google Apps Script URL in script.js.";
+    submitStatus.classList.add("error");
+    return;
+  }
+
+  submitBtn.disabled = true;
+  submitStatus.classList.remove("error");
+  submitStatus.textContent = "Submitting your response…";
+
+  const formData = new FormData(surveyForm);
+  const awareness = getSelectedAwareness();
+
+  const payload = {
+    session_id: sessionId,
+    condition,
+    decision,
+    decision_time_seconds: decisionTimeSeconds,
+    customize_opened: customizeOpened,
+    study_started_at: studyStartedAt,
+    submitted_at: new Date().toISOString(),
+
+    awareness_photos: awareness.includes("photos"),
+    awareness_location: awareness.includes("location"),
+    awareness_contacts: awareness.includes("contacts"),
+    awareness_messages: awareness.includes("messages"),
+
+    pressure: formData.get("pressure"),
+    control: formData.get("control"),
+    fairness: formData.get("fairness"),
+    trust: formData.get("trust"),
+    comments: String(formData.get("comments") || "").trim().substring(0, 1000)
+  };
+
+  try {
+    /* Hidden form POST avoids needing a CORS-enabled fetch response. */
+    const iframeName = "submissionFrame_" + Date.now();
+    const iframe = document.createElement("iframe");
+    iframe.name = iframeName;
+    iframe.style.display = "none";
+    document.body.appendChild(iframe);
+
+    const form = document.createElement("form");
+    form.method = "POST";
+    form.action = GOOGLE_SCRIPT_URL;
+    form.target = iframeName;
+    form.style.display = "none";
+
+    const input = document.createElement("input");
+    input.type = "hidden";
+    input.name = "payload";
+    input.value = JSON.stringify(payload);
+
+    form.appendChild(input);
+    document.body.appendChild(form);
+    form.submit();
+
+    /* The Web App receives the POST independently. */
+    setTimeout(() => {
+      form.remove();
+      iframe.remove();
+      surveyScreen.classList.add("hidden");
+      thankYouScreen.classList.remove("hidden");
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }, 1200);
+
+  } catch (error) {
+    console.error(error);
+    submitBtn.disabled = false;
+    submitStatus.textContent =
+      "The response could not be submitted. Please tell the researcher.";
+    submitStatus.classList.add("error");
+  }
+});
 
 createInterface();
